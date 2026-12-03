@@ -9,6 +9,15 @@
 # el documento de atestación (publicado por el backend en /hospital/intake/enclave).
 set -euo pipefail
 
+# nitro-cli necesita HOME o NITRO_CLI_ARTIFACTS (por SSM/systemd no hay HOME), y
+# linuxkit arma el initramfs en TMPDIR: en disco, no en /tmp (tmpfs en RAM). Con
+# el allocator reservando la memoria del enclave, la instancia queda corta: se
+# libera durante la construcción y conviene tener swap.
+export HOME="${HOME:-/root}"
+export NITRO_CLI_ARTIFACTS="${NITRO_CLI_ARTIFACTS:-$HOME/.nitro-artifacts}"
+export TMPDIR="${TMPDIR:-/var/tmp/sima-build}"
+mkdir -p "$NITRO_CLI_ARTIFACTS" "$TMPDIR"
+
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SALIDA_DIR="${SALIDA_DIR:-/opt/sima}"
 EIF="$SALIDA_DIR/enclave.eif"

@@ -63,4 +63,5 @@ ENV PATH=/opt/venv/bin:/usr/local/bin:/usr/bin:/bin \
 WORKDIR /opt/sima
 # Sin red dentro del enclave: tldextract usa su lista empaquetada (ver
 # anonimizador/__init__.py) y el modelo de spaCy viene instalado.
-CMD ["python", "-m", "enclave.app", "--vsock-port", "5005"]
+# Ruta absoluta: el init del enclave no busca en el PATH de la imagen.
+CMD ["/opt/venv/bin/python", "-m", "enclave.app", "--vsock-port", "5005"]
