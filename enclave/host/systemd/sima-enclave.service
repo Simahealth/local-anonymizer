@@ -1,0 +1,21 @@
+# Arranca el Nitro Enclave al encender la instancia padre.
+# 2 vCPU y 5 GB (el asignador reserva 2 vCPU / 5632 MiB: ver allocator.yaml).
+# Nunca en modo depuración (--debug-mode): en ese modo los PCR son ceros y la
+# atestación no sirve; además expondría la consola del enclave al padre.
+[Unit]
+Description=SimaHealth - Nitro Enclave del anonimizador
+Requires=nitro-enclaves-allocator.service
+After=nitro-enclaves-allocator.service
+ConditionPathExists=/opt/sima/enclave.eif
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/bin/nitro-cli terminate-enclave --enclave-name sima-enclave
+ExecStart=/usr/bin/nitro-cli run-enclave --eif-path /opt/sima/enclave.eif --cpu-count 2 --memory 5120 --enclave-cid 16 --enclave-name sima-enclave
+ExecStop=/usr/bin/nitro-cli terminate-enclave --enclave-name sima-enclave
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
