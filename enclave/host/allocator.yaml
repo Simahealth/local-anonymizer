@@ -1,0 +1,5 @@
+# /etc/nitro_enclaves/allocator.yaml — recursos que el padre reserva para enclaves.
+# El enclave usa 5120 MiB (--memory); se reserva un margen para la imagen EIF.
+---
+memory_mib: 5632
+cpu_count: 2

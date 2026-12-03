@@ -1,0 +1,14 @@
+# Dependencias del EIF (enclave/Dockerfile). Mismo motor que servicio/ y que la
+# app de escritorio (requirements.txt), sin interfaz ni servidor HTTP, más
+# `cryptography` para el canal navegador↔enclave.
+# El archivo que se instala es requirements.lock (con hashes, aarch64):
+#   uv pip compile enclave/requirements.in --generate-hashes --python-version 3.12 \
+#     --python-platform aarch64-unknown-linux-gnu --no-header -o enclave/requirements.lock
+presidio-analyzer==2.2.364
+spacy==3.8.16
+es-core-news-md @ https://github.com/explosion/spacy-models/releases/download/es_core_news_md-3.8.0/es_core_news_md-3.8.0-py3-none-any.whl
+tldextract==5.4.0
+pymupdf==1.28.2
+reportlab==5.0.1
+psutil==7.2.2
+cryptography==46.0.3

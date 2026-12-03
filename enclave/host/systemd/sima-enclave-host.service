@@ -1,0 +1,19 @@
+# Proxy HTTP :8443 → vsock del enclave, con autoapagado por inactividad.
+# Corre como root: necesita nitro-cli describe-enclaves y systemctl poweroff.
+[Unit]
+Description=SimaHealth - proxy HTTP del enclave y autoapagado
+After=network-online.target sima-enclave.service
+Wants=network-online.target sima-enclave.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/sima/host/proxy.py
+Environment=HOST_BIND=0.0.0.0
+Environment=HOST_PORT=8443
+Environment=IDLE_MINUTES=15
+Environment=PCRS_FILE=/opt/sima/pcrs.json
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

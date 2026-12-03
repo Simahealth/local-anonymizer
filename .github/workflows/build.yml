@@ -20,7 +20,7 @@ jobs:
         # Sin pywebview: en Linux necesitaría GTK/Qt y las pruebas no lo usan.
         run: |
           grep -v pywebview requirements.txt > /tmp/req.txt
-          pip install -r /tmp/req.txt pytest==9.1.1
+          pip install -r /tmp/req.txt pytest==9.1.1 cryptography==46.0.3  # cryptography: pruebas del enclave
       - name: Pruebas del motor (incluye regresión de fugas de PII)
         run: python -m pytest -q
       - uses: actions/setup-node@v4
