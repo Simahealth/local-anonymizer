@@ -44,6 +44,7 @@ from anonimizador.detector import ETIQUETAS_PII
 from anonimizador.extractor import SALTO_PAGINA
 from anonimizador.generador_pdf import GeneradorPDF
 from anonimizador.lote import Anonimizador, ErrorDocumento, desde_utf16, mapa_utf16
+from anonimizador.paralelo import DetectorParalelo
 from anonimizador.reemplazador import Tramo, aplicar
 
 log = logging.getLogger("anonimizador.servicio")
@@ -60,6 +61,8 @@ TAMANO_FRAGMENTO = int(os.environ.get("ANONIMIZADOR_FRAGMENTO", "20000"))
 RECARGAR_CADA = int(os.environ.get("ANONIMIZADOR_RECARGAR_CADA", "300"))
 # Una petición espera a lo sumo esto a que termine la anterior (un análisis a la vez).
 ESPERA_TURNO_S = float(os.environ.get("ANONIMIZADOR_ESPERA_S", "60"))
+# Procesos de detección en paralelo (no más que procesadores). Con 1 no se crean.
+PROCESOS = int(os.environ.get("ANONIMIZADOR_PROCESOS", "1"))
 NOMBRE_SALIDA = "documento-anonimizado"
 
 
@@ -70,6 +73,7 @@ class _Motor:
         self.anonimizador = Anonimizador()
         self.turno = threading.Lock()
         self.usos = 0
+        self.paralelo = DetectorParalelo(PROCESOS) if PROCESOS > 1 else None
 
     def tramos(self, texto: str) -> list[Tramo]:
         if not self.turno.acquire(timeout=ESPERA_TURNO_S):
@@ -78,7 +82,7 @@ class _Motor:
             self.usos += 1
             if self.usos % RECARGAR_CADA == 0:
                 self.anonimizador.recargar()
-            return self.anonimizador.detectar_tramos(texto, TAMANO_FRAGMENTO)
+            return self.anonimizador.detectar_tramos(texto, TAMANO_FRAGMENTO, self.paralelo)
         finally:
             self.turno.release()
 
@@ -94,6 +98,8 @@ async def _ciclo(app: FastAPI):
     _motor = _Motor()
     log.info("Modelo cargado (modelo de nombres: %s)", _motor.anonimizador.modelo_nombres_disponible)
     yield
+    if _motor.paralelo:
+        _motor.paralelo.cerrar()
     _motor = None
 
 

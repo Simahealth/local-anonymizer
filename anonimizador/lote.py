@@ -82,13 +82,17 @@ class Anonimizador:
         self._detector = None
         self._detector = DetectorPII()
 
-    def detectar_tramos(self, texto: str, tamano_fragmento: int = 200_000) -> list[Tramo]:
+    def detectar_tramos(self, texto: str, tamano_fragmento: int = 200_000, mapear=None) -> list[Tramo]:
         """Tramos a ocultar. Los textos largos se analizan por fragmentos: los
         valores detectados en cualquiera de ellos se buscan luego en el texto
-        completo, así un nombre visto en la página 1 se oculta también en la 80."""
+        completo, así un nombre visto en la página 1 se oculta también en la 80.
+
+        `mapear(fragmentos)` permite detectar en varios procesos (paralelo.py)."""
         pii: dict[str, set[str]] = {cat: set() for cat in ETIQUETAS_PII}
-        for _, fragmento in fragmentar(texto, tamano_fragmento):
-            for cat, valores in self._detector.detectar(fragmento).items():
+        fragmentos = [f for _, f in fragmentar(texto, tamano_fragmento)]
+        detectados = mapear(fragmentos) if mapear else map(self._detector.detectar, fragmentos)
+        for resultado in detectados:
+            for cat, valores in resultado.items():
                 pii[cat] |= valores
         return self._reemplazador.calcular_tramos(texto, pii)
 
