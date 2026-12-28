@@ -42,6 +42,38 @@ def _patron_literal(valor: str) -> str:
     return patron
 
 
+_PALABRA = re.compile(r"\w+")
+
+
+def _clave(palabra: str) -> str:
+    """Llave de índice: dos palabras que `re.IGNORECASE` considera iguales dan
+    la misma llave (puede juntar de más; cada candidato se verifica después)."""
+    return palabra.replace("İ", "i").replace("ı", "i").casefold()
+
+
+def _indexar(texto: str, claves: set[str]) -> dict[str, list[int]]:
+    """Posiciones donde empieza cada palabra del texto cuya llave está en `claves`."""
+    indice: dict[str, list[int]] = {c: [] for c in claves}
+    vistas: dict[str, list[int] | bool] = {}
+    for m in _PALABRA.finditer(texto):
+        palabra = m.group()
+        posiciones = vistas.get(palabra)
+        if posiciones is None:
+            posiciones = vistas[palabra] = indice.get(_clave(palabra), False)
+        if posiciones is not False:
+            posiciones.append(m.start())
+    return indice
+
+
+def _coincidencias(patron: re.Pattern, texto: str, posiciones: list[int]):
+    """Lo mismo que `patron.finditer(texto)` probando solo en `posiciones`."""
+    fin = 0
+    for i in posiciones:
+        if i >= fin and (m := patron.match(texto, i)):
+            fin = m.end()
+            yield m
+
+
 @dataclass(frozen=True, order=True)
 class Tramo:
     """Fragmento [inicio, fin) del texto original que se oculta con la etiqueta
@@ -108,8 +140,13 @@ class Reemplazador:
         return fusionados
 
     def _apariciones(self, texto: str, pii: dict[str, set[str]]) -> list[Tramo]:
-        """Cada aparición de cada valor detectado."""
-        tramos = []
+        """Cada aparición de cada valor detectado.
+
+        Recorrer el texto entero una vez por valor crece con valores × tamaño
+        (minutos en historias de miles de páginas). Un valor que empieza por
+        letra o número solo puede aparecer donde empieza esa misma palabra, así
+        que basta probarlo en esas posiciones."""
+        buscados = []
         for categoria, valores in pii.items():
             for valor in valores:
                 if not valor.strip():
@@ -119,13 +156,23 @@ class Reemplazador:
                     # (dosis, días, signos): reemplazarlo en todas partes destruye
                     # el documento. Los reconocedores deben dar contexto ("3 anos").
                     continue
-                patrones = [_patron_literal(valor)]
-                if categoria == "documentos":
-                    # Con su prefijo: "CC: 12345678" → "[DOCUMENTO]", no "CC: [DOCUMENTO]".
-                    patrones.append(_PREFIJOS_DOCUMENTO + re.escape(valor))
-                for patron in patrones:
-                    for m in re.finditer(patron, texto, flags=re.IGNORECASE):
-                        tramos.append(Tramo(m.start(), m.end(), categoria))
+                primera = _PALABRA.match(valor)
+                # U+0345 es la única marca que sin distinguir mayúsculas equivale a
+                # una letra: ahí el índice de palabras no sirve.
+                usa_indice = primera and "\u0345" not in valor and "\u0345" not in texto
+                buscados.append((categoria, valor, _clave(primera.group()) if usa_indice else None))
+
+        indice = _indexar(texto, {clave for _, _, clave in buscados if clave})
+        tramos = []
+        for categoria, valor, clave in buscados:
+            patron = re.compile(_patron_literal(valor), re.IGNORECASE)
+            encontrados = patron.finditer(texto) if clave is None else _coincidencias(patron, texto, indice[clave])
+            tramos += [Tramo(m.start(), m.end(), categoria) for m in encontrados]
+            if categoria == "documentos":
+                # Con su prefijo: "CC: 12345678" → "[DOCUMENTO]", no "CC: [DOCUMENTO]".
+                prefijado = _PREFIJOS_DOCUMENTO + re.escape(valor)
+                tramos += [Tramo(m.start(), m.end(), categoria)
+                           for m in re.finditer(prefijado, texto, flags=re.IGNORECASE)]
         return tramos
 
     def _propagacion(self, texto: str, nombres: set[str]) -> list[Tramo]:
@@ -135,10 +182,12 @@ class Reemplazador:
             for p in re.findall(r"[^\W\d_]{3,}", nombre)
             if p.lower() not in _NO_PROPAGAR
         }
+        indice = _indexar(texto, {_clave(p) for p in palabras})
         tramos = []
         for palabra in palabras:
             # Solo con inicial mayúscula: "Blanco" (apellido) sí, "tejido blanco" no
             # (el lookahead va fuera del `(?i:…)` para que sí distinga mayúsculas).
-            patron = r"(?<!\w)(?=[A-ZÁÉÍÓÚÜÑ])(?i:" + re.escape(palabra) + r")(?!\w)"
-            tramos += [Tramo(m.start(), m.end(), "nombres") for m in re.finditer(patron, texto)]
+            patron = re.compile(r"(?<!\w)(?=[A-ZÁÉÍÓÚÜÑ])(?i:" + re.escape(palabra) + r")(?!\w)")
+            posiciones = indice[_clave(palabra)]
+            tramos += [Tramo(m.start(), m.end(), "nombres") for m in _coincidencias(patron, texto, posiciones)]
         return tramos
